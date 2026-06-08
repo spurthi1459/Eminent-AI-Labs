@@ -1,20 +1,23 @@
-Got everything. Here's the full README:
+# Eminent AI Labs — Practical Assessment
+
+This repository contains solutions for the Eminent AI Labs Practical Assessment:
+
+1. **Problem 1** — Predictive Maintenance ML Pipeline
+2. **Problem 2** — FastAPI Log Analyzer
+3. **Problem 3** — RAG-Based HR Policy Assistant
 
 ---
 
-**`README.md`**
+## Repository Structure
 
-```markdown
-# Eminent AI Labs — Practical Assessment
-
-## Repo Structure
-
-```
+```text
 Eminent-AI-Labs/
 ├── p1_ml_pipeline/
 │   ├── pipeline.py
 │   ├── memo.md
+│   ├── pr_curve.png
 │   └── requirements.txt
+│
 ├── p2_fastapi/
 │   ├── main.py
 │   ├── processor.py
@@ -22,21 +25,23 @@ Eminent-AI-Labs/
 │   ├── log_config.py
 │   ├── sample_logs.csv
 │   ├── requirements.txt
-│   └── Dockerfile
+│   ├── Dockerfile
+│   └── README.md
+│
 ├── p3_rag/
 │   ├── main.py
 │   ├── rag_pipeline.py
 │   ├── hr_policy.txt
-│   ├── faiss_index/
 │   ├── requirements.txt
 │   └── Dockerfile
+│
 ├── docker-compose.yml
-└── .env
+└── README.md
 ```
 
 ---
 
-## Problem 1 — Core ML: Predictive Maintenance Pipeline
+## Problem 1 — Predictive Maintenance Pipeline
 
 ### Setup
 
@@ -51,31 +56,25 @@ pip install -r requirements.txt
 python pipeline.py
 ```
 
-### What it does
+### Features
 
-- Generates a synthetic dataset of 100,000 sensor readings with 0.5%
-  machine failure rate using `make_classification`
-- Builds two separate sklearn pipelines:
-  - **Random Forest** — uses `class_weight='balanced'` + SMOTE
-    oversampling
-  - **XGBoost** — uses `scale_pos_weight=199` (no SMOTE to avoid
-    double-compensating for imbalance)
-- Evaluates both models using PR-AUC and F2-Score
-- Selects the best model by PR-AUC
-- Applies cost-sensitive threshold adjustment
-  (Cost FN = 100x Cost FP → threshold = 0.0099)
-- Saves PR curve to `pr_curve.png`
+* Synthetic dataset generation (100,000 records)
+* Severe class imbalance simulation (0.5% failures)
+* Random Forest with SMOTE oversampling
+* XGBoost with scale_pos_weight handling
+* PR-AUC and F2-score evaluation
+* Cost-sensitive threshold optimization
+* Precision-Recall curve generation
 
 ### Output
 
-```
+```text
 Random Forest PR-AUC : 0.7527
 XGBoost PR-AUC       : 0.8205
 Selected Model       : XGBoost
 ```
 
-See `memo.md` for full metric selection rationale and threshold
-adjustment explanation.
+See `memo.md` for metric selection rationale and threshold tuning details.
 
 ---
 
@@ -94,39 +93,50 @@ pip install -r requirements.txt
 uvicorn main:app --reload
 ```
 
-### Test via Swagger
+### API Documentation
 
-Open `http://127.0.0.1:8000/docs`
+Open:
 
-- POST `/analyze-logs` — upload a `.csv` log file
-- Returns flagged users with amount > 10,000
-
-### Sample CSV format
-
+```text
+http://127.0.0.1:8000/docs
 ```
+
+### Endpoint
+
+**POST /analyze-logs**
+
+Uploads a CSV log file and identifies suspicious transactions.
+
+### Sample Input
+
+```csv
 INFO,user1,100
 ERROR,user2,15000
 ERROR,user3,abc
 ```
 
-### Expected response
+### Sample Response
 
 ```json
 {
   "flagged_users": [
-    {"user": "user2", "amount": 15000.0, "status": "flagged"}
+    {
+      "user": "user2",
+      "amount": 15000.0,
+      "status": "flagged"
+    }
   ],
   "count": 1
 }
 ```
 
-### Key design decisions
+### Design Highlights
 
-- Generator-based file reading — O(1) space vs O(n) for legacy
-  `readlines()` approach. Critical for 50GB+ log files.
-- `asyncio.to_thread` offloads blocking file I/O from the async
-  event loop
-- Robust error handling for malformed lines and invalid amounts
+* Generator-based processing for memory efficiency
+* Async file handling using `asyncio.to_thread`
+* Robust malformed-record handling
+* Structured logging support
+* Scalable architecture for large log files
 
 ---
 
@@ -139,9 +149,9 @@ cd p3_rag
 pip install -r requirements.txt
 ```
 
-Add a `.env` file in `p3_rag/`:
+Create a `.env` file:
 
-```
+```env
 GROQ_API_KEY=your_groq_api_key_here
 ```
 
@@ -151,16 +161,21 @@ GROQ_API_KEY=your_groq_api_key_here
 uvicorn main:app
 ```
 
-Note: Use without `--reload` — the `--reload` flag causes WatchFiles
-to interrupt queries when FAISS writes to disk.
+### API Documentation
 
-### Test via Swagger
+Open:
 
-Open `http://127.0.0.1:8000/docs`
+```text
+http://127.0.0.1:8001/docs
+```
 
-- POST `/ask-hr` — accepts a question, returns answer + sources
+### Endpoint
 
-### Sample request
+**POST /ask-hr**
+
+Returns policy-grounded HR answers.
+
+### Sample Request
 
 ```json
 {
@@ -168,53 +183,53 @@ Open `http://127.0.0.1:8000/docs`
 }
 ```
 
-### Sample response
+### Sample Response
 
 ```json
 {
   "answer": "You are entitled to 180 calendar days of fully paid maternity leave.",
   "sources": [
-    {"section": "Maternity Leave", "score": 0.4215},
-    {"section": "Paternity Leave", "score": 0.8106},
-    {"section": "Annual Leave", "score": 0.9619}
+    {
+      "section": "Maternity Leave",
+      "score": 0.4215
+    }
   ]
 }
 ```
 
-### Key design decisions
+### Design Highlights
 
-- FAISS used instead of ChromaDB due to incompatibility between
-  `langchain-chroma==1.1.0` and `chromadb==1.5.9` on Windows
-- Section-aware chunking via `(?m)^##` regex split — each chunk
-  tagged with its policy section name as metadata
-- Confidence guardrail — if top L2 distance exceeds 1.5, fallback
-  response returned instead of passing low-quality context to LLM
-- LLM: Groq `llama-3.1-8b-instant` via LangChain
+* FAISS-based vector retrieval
+* LangChain integration
+* Groq Llama 3.1 8B Instant model
+* Section-aware chunking strategy
+* Metadata-driven retrieval
+* Confidence threshold guardrails
+* Hallucination mitigation
 
 ---
 
-## Docker — Running Both Services Together
+## Docker Deployment
 
 ### Prerequisites
 
-- Docker Desktop installed and running
-- `.env` file at root level with `GROQ_API_KEY`
+* Docker Desktop
+* Valid Groq API Key
 
-### Run
+### Start Services
 
 ```bash
-cd D:\Projects\Eminent-AI-Labs
 docker-compose up --build
 ```
 
 ### Services
 
-| Service | URL |
-|---|---|
-| P2 Log Analyzer | http://localhost:8000/docs |
-| P3 HR Assistant | http://localhost:8001/docs |
+| Service              | URL                        |
+| -------------------- | -------------------------- |
+| FastAPI Log Analyzer | http://localhost:8000/docs |
+| HR Policy Assistant  | http://localhost:8001/docs |
 
-### Stop
+### Stop Services
 
 ```bash
 docker-compose down
@@ -222,67 +237,29 @@ docker-compose down
 
 ---
 
-## Production Debugging
+## Production Debugging Scenario
 
-### Scenario
+### Problem
 
-In production, the RAG system hallucinated when users asked about
-Maternity Leave — the retriever was fetching Sick Leave chunks
-instead, causing the LLM to generate incorrect answers confidently.
+Users reported incorrect maternity leave answers due to retrieval of semantically similar sick leave content.
 
 ### Root Cause
 
-Maternity Leave and Sick Leave chunks shared overlapping
-medical/absence vocabulary. The embedding model assigned high
-similarity scores to Sick Leave chunks for Maternity Leave queries
-because both sections used words like "illness", "recovery",
-"days", and "leave".
+Embedding similarity caused overlap between maternity leave and sick leave sections because of shared terminology around leave duration and recovery.
 
-### Step-by-Step Debug Strategy
+### Resolution Strategy
 
-**Step 1 — Evaluate retrieval quality**
+1. Audit retrieved chunks and similarity scores.
+2. Switch to section-aware chunking.
+3. Attach section metadata to chunks.
+4. Introduce confidence thresholds.
+5. Apply metadata-based retrieval filtering.
+6. Return fallback responses for low-confidence retrievals.
 
-Log retrieved chunks and their L2 distance scores for every query:
-
-```python
-for doc, score in results:
-    logger.info(
-        f"Retrieved: {doc.metadata.get('section')} "
-        f"| L2 score: {score:.4f}"
-    )
-```
-
-If the wrong section appears at the top, the retriever is the
-problem — not the LLM.
-
-**Step 2 — Fix chunking strategy**
-
-Switch from character-based splitting to section-aware splitting.
-Split on `## ` headers so each chunk stays within its own policy
-section and never mixes content across sections:
+### Example Guardrail
 
 ```python
-sections = re.split(r"(?m)^## ", text)
-```
-
-Tag each chunk with its section name as metadata so retrieval
-can be audited and filtered.
-
-**Step 3 — Ensure semantically distinct section content**
-
-Rewrite overlapping sections to use distinct vocabulary. Maternity
-Leave should focus on childbirth and newborn care language. Sick
-Leave should focus on illness and medical treatment language.
-Avoid shared phrases like "recovery days" across both sections.
-
-**Step 4 — Add confidence guardrail**
-
-If the top retrieved chunk has an L2 distance above the threshold,
-return a fallback response instead of passing poor context to
-the LLM:
-
-```python
-CONFIDENCE_THRESHOLD = 1.5  # L2 distance
+CONFIDENCE_THRESHOLD = 1.5
 
 if top_score > CONFIDENCE_THRESHOLD:
     return {
@@ -291,21 +268,8 @@ if top_score > CONFIDENCE_THRESHOLD:
     }
 ```
 
-**Step 5 — Add metadata filtering**
-
-Detect the topic from the question and filter retrieval by section
-tag to prevent cross-section contamination:
-
-```python
-results = vectorstore.similarity_search_with_score(
-    question,
-    k=3,
-    filter={"section": "Maternity Leave"}
-)
-```
-
-This ensures the retriever only fetches chunks from the correct
-policy section even when vocabulary overlaps.
-```
-
 ---
+
+## Video Demonstration
+
+https://www.loom.com/share/680701d61b6248eda65b58a6ef950105
