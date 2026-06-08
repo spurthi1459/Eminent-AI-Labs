@@ -1,0 +1,8 @@
+INFO,user1,100
+INFO,user2,200
+ERROR,user3,5000
+ERROR,user4,12000
+ERROR,user5,25000
+ERROR,user6,abc
+ERROR,user7
+INFO,user8,300

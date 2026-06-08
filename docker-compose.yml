@@ -1,0 +1,19 @@
+services:
+
+  p2_log_analyzer:
+    build:
+      context: ./p2_fastapi
+    container_name: p2_log_analyzer
+    ports:
+      - "8000:8000"
+
+  p3_hr_assistant:
+    build:
+      context: ./p3_rag
+    container_name: p3_hr_assistant
+    ports:
+      - "8001:8001"
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+    volumes:
+      - ./p3_rag/faiss_index:/app/faiss_index
